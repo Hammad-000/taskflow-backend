@@ -6,7 +6,7 @@ export interface IUser extends Document {
   email: string;
   password: string;
   avatar?: string;
-  role: "user" | "admin";
+  role: "user" | "client" | "admin";
 }
 
 const userSchema = new Schema<IUser>(
@@ -38,7 +38,7 @@ const userSchema = new Schema<IUser>(
 
     role: {
       type: String,
-      enum: ["user", "admin"],
+      enum: ["user", "client", "admin"],
       default: "user",
     },
   },

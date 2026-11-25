@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 
 import Project from "../models/Project.js";
 import Task from "../models/Task.js";
+import User from "../models/User.js";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 export const getDashboardStats = async (
@@ -18,7 +19,25 @@ export const getDashboardStats = async (
       });
     }
 
-    const userId = new mongoose.Types.ObjectId(req.userId);
+    const user = await User.findById(req.userId).select("role");
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const isAdmin = user.role === "admin";
+const projectFilter = {
+  owner: new mongoose.Types.ObjectId(req.userId),
+};
+
+const taskFilter = {
+  createdBy: new mongoose.Types.ObjectId(req.userId),
+};
+
+
 
     const [
       totalProjects,
@@ -26,32 +45,35 @@ export const getDashboardStats = async (
       completedTasks,
       recentProjects,
     ] = await Promise.all([
-      Project.countDocuments({ owner: userId }),
+      Project.countDocuments(projectFilter),
 
-      Task.countDocuments({ createdBy: userId }),
+      Task.countDocuments(taskFilter),
 
       Task.countDocuments({
-        createdBy: userId,
+        ...taskFilter,
         status: "done",
       }),
 
-      Project.find({ owner: userId })
+      Project.find(projectFilter)
         .sort({ createdAt: -1 })
         .limit(5)
         .select("name status createdAt"),
     ]);
+
+    const teamMembers = isAdmin
+      ? await User.countDocuments({ role: { $ne: "admin" } })
+      : 0;
 
     return res.status(200).json({
       success: true,
       stats: {
         totalProjects,
         totalTasks,
-        teamMembers: 0,
+        teamMembers,
         completedTasks,
       },
       recentProjects,
     });
-
   } catch (error) {
     console.error("Dashboard stats error:", error);
 

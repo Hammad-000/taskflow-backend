@@ -1,6 +1,7 @@
 
 import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
+import { timingSafeEqual } from "crypto";
 
 import User from "../models/User.js";
 import generateToken from "../utils/generateToken.js";
@@ -32,6 +33,8 @@ export const getMe = async (req: AuthRequest, res: Response) => {
       user,
     });
   } catch (error) {
+    console.error("GetMe Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to fetch user details",
@@ -51,9 +54,19 @@ export const signup = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, email, password } = validation.data;
+    const {
+      name,
+      email,
+      password,
+      role,
+      adminSecretCode,
+    } = validation.data;
 
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+    });
 
     if (existingUser) {
       return res.status(409).json({
@@ -62,12 +75,57 @@ export const signup = async (req: Request, res: Response) => {
       });
     }
 
+    if (role === "admin") {
+      const secretCode = process.env.ADMIN_SECRET_CODE;
+
+      if (!secretCode) {
+        return res.status(500).json({
+          success: false,
+          message: "Admin registration is not configured",
+        });
+      }
+
+      if (!adminSecretCode) {
+        return res.status(403).json({
+          success: false,
+          message: "Admin secret code is required",
+        });
+      }
+
+      const providedBuffer = Buffer.from(adminSecretCode);
+      const secretBuffer = Buffer.from(secretCode);
+
+      const isValidCode =
+        providedBuffer.length === secretBuffer.length &&
+        timingSafeEqual(providedBuffer, secretBuffer);
+
+      if (!isValidCode) {
+        return res.status(403).json({
+          success: false,
+          message: "Invalid admin secret code",
+        });
+      }
+
+      // Only one admin can be created through public signup
+      const existingAdmin = await User.findOne({
+        role: "admin",
+      });
+
+      if (existingAdmin) {
+        return res.status(403).json({
+          success: false,
+          message: "Admin account already exists",
+        });
+      }
+    }
+
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = await User.create({
       name,
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
+      role,
     });
 
     return res.status(201).json({
@@ -109,7 +167,9 @@ export const login = async (req: Request, res: Response) => {
 
     const { email, password } = validation.data;
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+    });
 
     if (!user) {
       return res.status(401).json({
