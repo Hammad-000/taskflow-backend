@@ -7,6 +7,8 @@ export interface IProject extends Document {
   status: "active" | "completed" | "on_hold";
   owner: Types.ObjectId;
   members: Types.ObjectId[];
+  isDeleted: boolean;
+  deletedAt?: Date | null;
 }
 
 const projectSchema = new Schema<IProject>(
@@ -43,6 +45,17 @@ const projectSchema = new Schema<IProject>(
         ref: "User",
       },
     ],
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

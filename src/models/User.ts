@@ -7,6 +7,8 @@ export interface IUser extends Document {
   password: string;
   avatar?: string;
   role: "user" | "client" | "admin";
+  isDeleted: boolean;
+  deletedAt?: Date | null;
 }
 
 const userSchema = new Schema<IUser>(
@@ -40,6 +42,17 @@ const userSchema = new Schema<IUser>(
       type: String,
       enum: ["user", "client", "admin"],
       default: "user",
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

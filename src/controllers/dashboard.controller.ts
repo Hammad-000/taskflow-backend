@@ -15,29 +15,48 @@ export const getDashboardStats = async (
     if (!req.userId || !mongoose.isValidObjectId(req.userId)) {
       return res.status(401).json({
         success: false,
-        message: "Authentication required",
+        message: "Authentication required.",
       });
     }
 
-    const user = await User.findById(req.userId).select("role");
+    const userId = new mongoose.Types.ObjectId(req.userId);
+
+    const user = await User.findById(userId).select("role");
 
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "User not found",
+        message: "User not found.",
       });
     }
 
-    const isAdmin = user.role === "admin";
-const projectFilter = {
-  owner: new mongoose.Types.ObjectId(req.userId),
-};
+    if (user.role === "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Please use the Admin Dashboard API.",
+      });
+    }
 
-const taskFilter = {
-  createdBy: new mongoose.Types.ObjectId(req.userId),
-};
+    const projectFilter = {
+      $or: [
+        { owner: userId },
+        { members: userId },
+      ],
+    };
 
+    const projects = await Project.find(projectFilter)
+      .select("_id members")
+      .lean();
 
+    const projectIds = projects.map((project) => project._id);
+
+    const taskFilter = {
+      $or: [
+        { createdBy: userId },
+        { assigneeId: userId },
+        { projectId: { $in: projectIds } },
+      ],
+    };
 
     const [
       totalProjects,
@@ -60,16 +79,25 @@ const taskFilter = {
         .select("name status createdAt"),
     ]);
 
-    const teamMembers = isAdmin
-      ? await User.countDocuments({ role: { $ne: "admin" } })
-      : 0;
+    // Count unique members across accessible projects
+    const memberIds = new Set<string>();
+
+    for (const project of projects) {
+      for (const memberId of project.members) {
+        const id = memberId.toString();
+
+        if (id !== req.userId) {
+          memberIds.add(id);
+        }
+      }
+    }
 
     return res.status(200).json({
       success: true,
       stats: {
         totalProjects,
         totalTasks,
-        teamMembers,
+        teamMembers: memberIds.size,
         completedTasks,
       },
       recentProjects,
@@ -79,7 +107,7 @@ const taskFilter = {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch dashboard stats",
+      message: "Failed to fetch dashboard statistics.",
     });
   }
 };

@@ -10,6 +10,8 @@ export interface ITask extends Document {
   priority: "low" | "medium" | "high" | "urgent";
   status: "todo" | "in_progress" | "review" | "done";
   dueDate?: Date;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
 }
 
 const taskSchema = new Schema<ITask>(
@@ -59,6 +61,17 @@ const taskSchema = new Schema<ITask>(
 
     dueDate: {
       type: Date,
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

@@ -9,7 +9,6 @@ import projectRoutes from "./routes/project.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 
-
 const app = express();
 
 app.use(
@@ -28,15 +27,6 @@ app.get("/", (_req, res) => {
     message: "TaskFlow Backend is running!",
   });
 });
-app.get("/api/admin-check", (_req, res) => {
-  res.json({
-    success: true,
-    message: "Updated app.ts is running!",
-  });
-});
-
-app.use(express.json());
-app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
