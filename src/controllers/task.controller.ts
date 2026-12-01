@@ -96,21 +96,35 @@ export const createTask = async (req: AuthRequest, res: Response) => {
   }
 };
 
-export const getTasks = async (req: AuthRequest, res: Response) => {
+export const getTasks = async (
+  req: AuthRequest,
+  res: Response
+) => {
   try {
-    if (
-      !req.userId ||
-      !mongoose.isValidObjectId(req.userId)
-    ) {
+    if (!req.userId || !mongoose.isValidObjectId(req.userId)) {
       return res.status(401).json({
         success: false,
         message: "Authentication required",
       });
     }
 
-    const tasks = await Task.find({
-      createdBy: new mongoose.Types.ObjectId(req.userId),
-    })
+    const user = await User.findById(req.userId).select("role");
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const filter =
+      user.role === "admin"
+        ? {}
+        : {
+            createdBy: new mongoose.Types.ObjectId(req.userId),
+          };
+
+    const tasks = await Task.find(filter)
       .populate("projectId", "name")
       .populate("assigneeId", "name email")
       .sort({ createdAt: -1 });
@@ -125,7 +139,7 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      message: "Internal server error",
+      message: "Failed to fetch tasks",
     });
   }
 };

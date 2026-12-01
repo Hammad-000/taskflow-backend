@@ -30,12 +30,7 @@ export const getDashboardStats = async (
       });
     }
 
-    if (user.role === "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Please use the Admin Dashboard API.",
-      });
-    }
+  
 
     const projectFilter = {
       $or: [
@@ -79,18 +74,17 @@ export const getDashboardStats = async (
         .select("name status createdAt"),
     ]);
 
-    // Count unique members across accessible projects
     const memberIds = new Set<string>();
 
-    for (const project of projects) {
-      for (const memberId of project.members) {
-        const id = memberId.toString();
+for (const project of projects) {
+  for (const memberId of project.members ?? []) {
+    const id = memberId.toString();
 
-        if (id !== req.userId) {
-          memberIds.add(id);
-        }
-      }
+    if (id !== req.userId) {
+      memberIds.add(id);
     }
+  }
+}
 
     return res.status(200).json({
       success: true,

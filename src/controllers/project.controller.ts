@@ -138,14 +138,27 @@ export const getProjects = async (
       });
     }
 
-    const userId = new mongoose.Types.ObjectId(req.userId);
+    const user = await User.findById(req.userId).select("role");
 
-    const projects = await Project.find({
-      $or: [
-        { owner: userId },
-        { members: userId },
-      ],
-    }).sort({ createdAt: -1 });
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const filter =
+      user.role === "admin"
+        ? {}
+        : {
+            $or: [
+              { owner: new mongoose.Types.ObjectId(req.userId) },
+              { members: new mongoose.Types.ObjectId(req.userId) },
+            ],
+          };
+
+    const projects = await Project.find(filter)
+      .sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
