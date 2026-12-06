@@ -435,7 +435,6 @@ export const getAllTasks = async (req: Request, res: Response) => {
   }
 };
 
-// 9. UPDATE TAS
 export const updateAdminTask = async (
   req: Request,
   res: Response

@@ -15,6 +15,7 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
+// GET LOGGED-IN USER
 export const getMe = async (req: AuthRequest, res: Response) => {
   try {
     const user = await User.findById(req.userId).select(
@@ -42,6 +43,7 @@ export const getMe = async (req: AuthRequest, res: Response) => {
   }
 };
 
+// SIGNUP
 export const signup = async (req: Request, res: Response) => {
   try {
     const validation = signupSchema.safeParse(req.body);
@@ -54,13 +56,7 @@ export const signup = async (req: Request, res: Response) => {
       });
     }
 
-    const {
-      name,
-      email,
-      password,
-      role,
-      adminSecretCode,
-    } = validation.data;
+    const { name, email, password, adminSecretCode } = validation.data;
 
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -75,20 +71,17 @@ export const signup = async (req: Request, res: Response) => {
       });
     }
 
-    if (role === "admin") {
+    // Normal signup always gets user role
+    let role: "user" | "admin" = "user";
+
+    // Admin signup requires secret code
+    if (adminSecretCode) {
       const secretCode = process.env.ADMIN_SECRET_CODE;
 
       if (!secretCode) {
         return res.status(500).json({
           success: false,
           message: "Admin registration is not configured",
-        });
-      }
-
-      if (!adminSecretCode) {
-        return res.status(403).json({
-          success: false,
-          message: "Admin secret code is required",
         });
       }
 
@@ -106,9 +99,10 @@ export const signup = async (req: Request, res: Response) => {
         });
       }
 
-      // Only one admin can be created through public signup
+      // Only one active admin allowed through public signup
       const existingAdmin = await User.findOne({
         role: "admin",
+        isDeleted: false,
       });
 
       if (existingAdmin) {
@@ -117,6 +111,8 @@ export const signup = async (req: Request, res: Response) => {
           message: "Admin account already exists",
         });
       }
+
+      role = "admin";
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
@@ -127,6 +123,11 @@ export const signup = async (req: Request, res: Response) => {
       password: hashedPassword,
       role,
     });
+
+    // Automatically login after signup
+    const token = generateToken(user._id.toString());
+
+    res.cookie("token", token, cookieOptions);
 
     return res.status(201).json({
       success: true,
@@ -148,6 +149,7 @@ export const signup = async (req: Request, res: Response) => {
   }
 };
 
+// LOGIN
 export const login = async (req: Request, res: Response) => {
   try {
     const validation = signupSchema
@@ -214,6 +216,7 @@ export const login = async (req: Request, res: Response) => {
   }
 };
 
+// LOGOUT
 export const logout = (_req: Request, res: Response) => {
   res.clearCookie("token", cookieOptions);
 
