@@ -2,6 +2,8 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
+import User from "../models/User.js";
+
 interface JwtPayload {
   userId: string;
 }
@@ -10,16 +12,13 @@ export interface AuthRequest extends Request {
   userId?: string;
 }
 
-const authMiddleware = (
+const authMiddleware = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ) => {
   try {
     const token = req.cookies?.token;
-
-    console.log("Cookies received:", Object.keys(req.cookies || {}));
-    console.log("Token received:", Boolean(token));
 
     if (!token) {
       return res.status(401).json({
@@ -39,7 +38,16 @@ const authMiddleware = (
       });
     }
 
-    const decoded = jwt.verify(token, secret) as JwtPayload;
+    let decoded: JwtPayload;
+
+    try {
+      decoded = jwt.verify(token, secret) as JwtPayload;
+    } catch {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired token. Please login again.",
+      });
+    }
 
     if (!decoded.userId) {
       return res.status(401).json({
@@ -48,17 +56,26 @@ const authMiddleware = (
       });
     }
 
-    req.userId = decoded.userId;
+    const user = await User.findById(decoded.userId).select(
+      "_id isDeleted"
+    );
 
-    console.log("Authenticated User ID:", req.userId);
+    if (!user || user.isDeleted) {
+      return res.status(401).json({
+        success: false,
+        message: "Account not found or has been deleted.",
+      });
+    }
+
+    req.userId = user._id.toString();
 
     return next();
   } catch (error) {
-    console.error("Authentication Error:", error);
+    console.error("Authentication Middleware Error:", error);
 
-    return res.status(401).json({
+    return res.status(500).json({
       success: false,
-      message: "Invalid or expired token. Please login again.",
+      message: "Authentication failed due to a server error.",
     });
   }
 };

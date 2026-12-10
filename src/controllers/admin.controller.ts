@@ -10,6 +10,10 @@ interface AdminRequest extends Request {
   userId?: string;
 }
 
+// ==========================================
+// PAGINATION
+// ==========================================
+
 const getPagination = (req: Request) => {
   const page = Math.max(Number(req.query.page) || 1, 1);
   const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
@@ -21,10 +25,19 @@ const getPagination = (req: Request) => {
   };
 };
 
-const activeFilter = (req: Request) =>
-  req.query.includeDeleted === "true"
+// ==========================================
+// ACTIVE / DELETED FILTER
+// ==========================================
+
+const activeFilter = (req: Request): any => {
+  return req.query.includeDeleted === "true"
     ? {}
     : { isDeleted: { $ne: true } };
+};
+
+// ==========================================
+// HELPERS
+// ==========================================
 
 const validId = (id: unknown): id is string =>
   typeof id === "string" && mongoose.isValidObjectId(id);
@@ -32,12 +45,22 @@ const validId = (id: unknown): id is string =>
 const getAdminId = (req: Request) =>
   (req as AdminRequest).userId;
 
-export const getAdminDashboard = async (
-  req: Request,
-  res: Response
-) => {
+// ==========================================
+// ADMIN DASHBOARD
+// ==========================================
+
+console.log("Step 2: Running dashboard queries");
+
+
+export const getAdminDashboard = async (req: Request, res: Response) => {
+  console.log("ADMIN DASHBOARD API HIT");
+
   try {
+    console.log("Step 1: Dashboard started");
+
     const active = activeFilter(req);
+
+    console.log("Step2: Running dashboard queries");
 
     const [
       totalUsers,
@@ -47,10 +70,7 @@ export const getAdminDashboard = async (
       activeProjects,
       recentProjects,
     ] = await Promise.all([
-      User.countDocuments({
-        ...active,
-        role: { $ne: "admin" },
-      }),
+      User.countDocuments({ ...active, role: { $ne: "admin" } }),
       Project.countDocuments(active),
       Task.countDocuments(active),
       Task.countDocuments({ ...active, status: "done" }),
@@ -61,6 +81,8 @@ export const getAdminDashboard = async (
         .populate("owner", "name email")
         .select("name status createdAt owner"),
     ]);
+
+    console.log("Step 3: All dashboard queries completed");
 
     return res.status(200).json({
       success: true,
@@ -74,18 +96,26 @@ export const getAdminDashboard = async (
       recentProjects,
     });
   } catch (error) {
-    console.error("Admin Dashboard Error:", error);
+    console.error("ADMIN DASHBOARD ERROR:", error);
+
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch admin dashboard.",
+      message: error instanceof Error ? error.message : String(error),
     });
   }
 };
 
+console.log("ADMIN DASHBOARD API HIT");
+
+// ==========================================
+// GET ALL USERS
+// ==========================================
+
 export const getAllUsers = async (req: Request, res: Response) => {
   try {
     const { page, limit, skip } = getPagination(req);
-    const filter = {
+
+    const filter: any = {
       ...activeFilter(req),
       role: { $ne: "admin" },
     };
@@ -96,6 +126,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),
+
       User.countDocuments(filter),
     ]);
 
@@ -111,12 +142,17 @@ export const getAllUsers = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Get All Users Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to fetch users.",
     });
   }
 };
+
+// ==========================================
+// UPDATE USER
+// ==========================================
 
 export const updateUser = async (req: Request, res: Response) => {
   try {
@@ -155,8 +191,48 @@ export const updateUser = async (req: Request, res: Response) => {
       });
     }
 
+    if (
+      typeof updates.name === "string" &&
+      (updates.name.length < 2 || updates.name.length > 100)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be between 2 and 100 characters.",
+      });
+    }
+
+    if (typeof updates.email === "string") {
+      const normalizedEmail = updates.email.toLowerCase();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!emailRegex.test(normalizedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid email address.",
+        });
+      }
+
+      const existingUser = await User.findOne({
+        email: normalizedEmail,
+        _id: { $ne: id },
+      });
+
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          message: "Email is already registered.",
+        });
+      }
+
+      updates.email = normalizedEmail;
+    }
+
     const user = await User.findOneAndUpdate(
-      { _id: id, role: { $ne: "admin" }, isDeleted: { $ne: true } },
+      {
+        _id: id,
+        role: { $ne: "admin" },
+        isDeleted: { $ne: true },
+      },
       { $set: updates },
       { new: true, runValidators: true }
     ).select("-password");
@@ -175,12 +251,17 @@ export const updateUser = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Update User Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to update user.",
     });
   }
 };
+
+// ==========================================
+// DELETE USER (SOFT DELETE)
+// ==========================================
 
 export const deleteUser = async (req: Request, res: Response) => {
   try {
@@ -228,6 +309,7 @@ export const deleteUser = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Delete User Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to delete user.",
@@ -235,10 +317,14 @@ export const deleteUser = async (req: Request, res: Response) => {
   }
 };
 
+// ==========================================
+// GET ALL PROJECTS
+// ==========================================
+
 export const getAllProjects = async (req: Request, res: Response) => {
   try {
     const { page, limit, skip } = getPagination(req);
-    const filter = activeFilter(req);
+    const filter: any = activeFilter(req);
 
     const [projects, total] = await Promise.all([
       Project.find(filter)
@@ -247,6 +333,7 @@ export const getAllProjects = async (req: Request, res: Response) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),
+
       Project.countDocuments(filter),
     ]);
 
@@ -262,12 +349,17 @@ export const getAllProjects = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Get All Projects Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to fetch projects.",
     });
   }
 };
+
+// ==========================================
+// UPDATE PROJECT
+// ==========================================
 
 export const updateAdminProject = async (
   req: Request,
@@ -292,25 +384,60 @@ export const updateAdminProject = async (
       }
     }
 
-    if (
-      typeof updates.name === "string" &&
-      !updates.name.trim()
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Project name cannot be empty.",
-      });
-    }
-
-    if (typeof updates.name === "string") {
-      updates.name = updates.name.trim();
-    }
-
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
         success: false,
         message: "No valid fields provided.",
       });
+    }
+
+    // Project name validation
+    if (typeof updates.name === "string") {
+      const projectName = updates.name.trim();
+
+      if (projectName.length < 3 || projectName.length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: "Project name must be between 3 and 100 characters.",
+        });
+      }
+
+      updates.name = projectName;
+    } else if (updates.name !== undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid project name.",
+      });
+    }
+
+    // Project status validation
+    const validStatuses = ["active", "completed", "on_hold"];
+
+    if (
+      updates.status !== undefined &&
+      (typeof updates.status !== "string" ||
+        !validStatuses.includes(updates.status))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid project status.",
+      });
+    }
+
+    // Description validation
+    if (
+      updates.description !== undefined &&
+      (typeof updates.description !== "string" ||
+        updates.description.trim().length > 1000)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid description. Maximum 1000 characters allowed.",
+      });
+    }
+
+    if (typeof updates.description === "string") {
+      updates.description = updates.description.trim();
     }
 
     const project = await Project.findOneAndUpdate(
@@ -335,12 +462,17 @@ export const updateAdminProject = async (
     });
   } catch (error) {
     console.error("Update Admin Project Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to update project.",
     });
   }
 };
+
+// ==========================================
+// DELETE PROJECT (SOFT DELETE)
+// ==========================================
 
 export const deleteAdminProject = async (
   req: Request,
@@ -393,6 +525,7 @@ export const deleteAdminProject = async (
     });
   } catch (error) {
     console.error("Delete Admin Project Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to delete project.",
@@ -400,10 +533,14 @@ export const deleteAdminProject = async (
   }
 };
 
+// ==========================================
+// GET ALL TASKS
+// ==========================================
+
 export const getAllTasks = async (req: Request, res: Response) => {
   try {
     const { page, limit, skip } = getPagination(req);
-    const filter = activeFilter(req);
+    const filter: any = activeFilter(req);
 
     const [tasks, total] = await Promise.all([
       Task.find(filter)
@@ -413,6 +550,7 @@ export const getAllTasks = async (req: Request, res: Response) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),
+
       Task.countDocuments(filter),
     ]);
 
@@ -428,12 +566,17 @@ export const getAllTasks = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Get All Tasks Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to fetch tasks.",
     });
   }
 };
+
+// ==========================================
+// UPDATE TASK
+// ==========================================
 
 export const updateAdminTask = async (
   req: Request,
@@ -465,25 +608,90 @@ export const updateAdminTask = async (
       }
     }
 
-    if (
-      typeof updates.title === "string" &&
-      !updates.title.trim()
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Task title cannot be empty.",
-      });
-    }
-
-    if (typeof updates.title === "string") {
-      updates.title = updates.title.trim();
-    }
-
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
         success: false,
         message: "No valid fields provided.",
       });
+    }
+
+    // Task title validation
+    if (typeof updates.title === "string") {
+      const taskTitle = updates.title.trim();
+
+      if (taskTitle.length < 3 || taskTitle.length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: "Task title must be between 3 and 100 characters.",
+        });
+      }
+
+      updates.title = taskTitle;
+    } else if (updates.title !== undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task title.",
+      });
+    }
+
+    // Priority validation
+    const validPriorities = ["low", "medium", "high", "urgent"];
+
+    if (
+      updates.priority !== undefined &&
+      (typeof updates.priority !== "string" ||
+        !validPriorities.includes(updates.priority))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task priority.",
+      });
+    }
+
+    // Status validation
+    const validStatuses = ["todo", "in_progress", "review", "done"];
+
+    if (
+      updates.status !== undefined &&
+      (typeof updates.status !== "string" ||
+        !validStatuses.includes(updates.status))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task status.",
+      });
+    }
+
+    // Description validation
+    if (
+      updates.description !== undefined &&
+      (typeof updates.description !== "string" ||
+        updates.description.trim().length > 1000)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task description. Maximum 1000 characters allowed.",
+      });
+    }
+
+    if (typeof updates.description === "string") {
+      updates.description = updates.description.trim();
+    }
+
+    // Due date validation
+    if (updates.dueDate !== undefined) {
+      if (
+        typeof updates.dueDate !== "string" ||
+        updates.dueDate.trim() === "" ||
+        Number.isNaN(Date.parse(updates.dueDate))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid task due date.",
+        });
+      }
+
+      updates.dueDate = new Date(updates.dueDate);
     }
 
     const task = await Task.findOneAndUpdate(
@@ -509,12 +717,17 @@ export const updateAdminTask = async (
     });
   } catch (error) {
     console.error("Update Admin Task Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to update task.",
     });
   }
 };
+
+// ==========================================
+// DELETE TASK (SOFT DELETE)
+// ==========================================
 
 export const deleteAdminTask = async (
   req: Request,
@@ -554,6 +767,7 @@ export const deleteAdminTask = async (
     });
   } catch (error) {
     console.error("Delete Admin Task Error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to delete task.",
