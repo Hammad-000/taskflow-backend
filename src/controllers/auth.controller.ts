@@ -15,7 +15,6 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
-// GET LOGGED-IN USER
 export const getMe = async (req: AuthRequest, res: Response) => {
   try {
     const user = await User.findById(req.userId).select(
@@ -43,7 +42,6 @@ export const getMe = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// SIGNUP
 export const signup = async (req: Request, res: Response) => {
   try {
     const validation = signupSchema.safeParse(req.body);
@@ -71,7 +69,6 @@ export const signup = async (req: Request, res: Response) => {
       });
     }
 
-    // Normal signup always gets user role
     let role: "user" | "admin" = "user";
 
     // Admin signup requires secret code
@@ -99,7 +96,6 @@ export const signup = async (req: Request, res: Response) => {
         });
       }
 
-      // Only one active admin allowed through public signup
       const existingAdmin = await User.findOne({
         role: "admin",
         isDeleted: false,
